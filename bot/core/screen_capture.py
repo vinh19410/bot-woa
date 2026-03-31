@@ -1,19 +1,17 @@
-# bot/core/screen_capture.py — Convert ADB screencap bytes to numpy array
-import io
+# bot/core/screen_capture.py — Convert PIL.Image from ADB to numpy array
 import numpy as np
 from PIL import Image
 
 
 class ScreenCapture:
     @staticmethod
-    def to_array(png_bytes: bytes) -> np.ndarray:
-        """Convert raw PNG bytes → BGR numpy array (OpenCV format)."""
-        img = Image.open(io.BytesIO(png_bytes)).convert("RGB")
-        arr = np.array(img)
+    def to_array(pil_image: Image.Image) -> np.ndarray:
+        """Convert PIL.Image → BGR numpy array (OpenCV format)."""
+        rgb = pil_image.convert("RGB")
+        arr = np.array(rgb)
         return arr[:, :, ::-1]  # RGB → BGR
 
     @staticmethod
-    def to_gray(png_bytes: bytes) -> np.ndarray:
-        """Convert raw PNG bytes → grayscale numpy array."""
-        img = Image.open(io.BytesIO(png_bytes)).convert("L")
-        return np.array(img)
+    def to_gray(pil_image: Image.Image) -> np.ndarray:
+        """Convert PIL.Image → grayscale numpy array."""
+        return np.array(pil_image.convert("L"))

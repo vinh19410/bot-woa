@@ -13,8 +13,23 @@ ADB_SCREENCAP_TIMEOUT = 10  # seconds
 # Template matching
 MATCH_THRESHOLD = 0.85       # Confidence threshold (0.0–1.0)
 
+# Screen resolution — game chạy landscape, adbutils screenshot trả về PIL (1600, 720)
+# ADB tap coordinate space: x 0..1599 (horizontal), y 0..719 (vertical)
+SCREEN_WIDTH = 1600
+SCREEN_HEIGHT = 720
+
+# Danh sách toạ độ tap để reset UI khi bị stuck, thử theo thứ tự:
+# trung tâm → vùng trên → vùng trái → vùng phải
+RESET_TAP_POINTS: tuple[tuple[int, int], ...] = (
+    (SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2),          # giữa màn hình
+    # (SCREEN_WIDTH // 2, SCREEN_HEIGHT // 5),          # vùng trên
+    # (SCREEN_WIDTH // 5, SCREEN_HEIGHT // 2),          # vùng trái
+    # (SCREEN_WIDTH * 4 // 5, SCREEN_HEIGHT // 2),      # vùng phải
+)
+
 # State machine
 NO_MATCH_WAIT_TICKS = 3      # Consecutive no-match loops before entering WAITING
+STUCK_RESET_TICKS = 10       # Consecutive no-match loops before tap-center UI reset
 
 # Bot loop timing (seconds)
 LOOP_DELAY_MIN = 0.3         # Random jitter range min

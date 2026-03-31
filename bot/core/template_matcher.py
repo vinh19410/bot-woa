@@ -38,12 +38,20 @@ class TemplateMatcher:
         self._templates.clear()
         self._load_templates()
 
-    def find_best(self, screen_bgr: np.ndarray) -> Optional[MatchResult]:
-        """Find the highest-confidence template match on screen."""
+    def find_best(self, screen_bgr: np.ndarray,
+                  exclude: frozenset[str] | None = None,
+                  priority_map: dict[str, int] | None = None) -> Optional[MatchResult]:
+        """Find the highest-priority + highest-confidence template match on screen.
+        exclude: set of template names to skip (e.g. sequence_only templates).
+        priority_map: dict[name → priority]; higher priority wins over confidence score.
+        """
         screen_gray = cv2.cvtColor(screen_bgr, cv2.COLOR_BGR2GRAY)
         best: Optional[MatchResult] = None
+        best_priority: int = -1
 
         for name, tmpl in self._templates.items():
+            if exclude and name in exclude:
+                continue
             res = cv2.matchTemplate(screen_gray, tmpl, cv2.TM_CCOEFF_NORMED)
             _, max_val, _, max_loc = cv2.minMaxLoc(res)
 
@@ -52,9 +60,29 @@ class TemplateMatcher:
                 cx = max_loc[0] + w // 2
                 cy = max_loc[1] + h // 2
                 match = MatchResult(name, cx, cy, max_val)
-                if best is None or max_val > best.confidence:
+                prio = priority_map.get(name, 0) if priority_map else 0
+                # Ưu tiên: priority cao hơn thắng; nếu bằng priority → so score
+                if best is None or (prio, max_val) > (best_priority, best.confidence):
                     best = match
+                    best_priority = prio
 
         if best:
-            logger.debug(f"Match: {best.template_name} @ ({best.x},{best.y}) conf={best.confidence:.3f}")
+            logger.debug(f"Match: {best.template_name} @ ({best.x},{best.y}) conf={best.confidence:.3f} prio={best_priority}")
         return best
+
+    def find_one(self, screen_bgr: np.ndarray, name: str) -> Optional[MatchResult]:
+        """Find a specific template by name on screen. Returns None if not found."""
+        tmpl = self._templates.get(name)
+        if tmpl is None:
+            logger.warning(f"Template '{name}' not loaded")
+            return None
+        screen_gray = cv2.cvtColor(screen_bgr, cv2.COLOR_BGR2GRAY)
+        res = cv2.matchTemplate(screen_gray, tmpl, cv2.TM_CCOEFF_NORMED)
+        _, max_val, _, max_loc = cv2.minMaxLoc(res)
+        if max_val < MATCH_THRESHOLD:
+            return None
+        h, w = tmpl.shape
+        cx = max_loc[0] + w // 2
+        cy = max_loc[1] + h // 2
+        logger.debug(f"find_one '{name}' @ ({cx},{cy}) conf={max_val:.3f}")
+        return MatchResult(name, cx, cy, max_val)

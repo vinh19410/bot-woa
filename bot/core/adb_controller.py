@@ -1,6 +1,7 @@
 # bot/core/adb_controller.py — ADB device control: connect, screencap, tap
 import time
 import adbutils
+from PIL import Image
 from loguru import logger
 from bot.config import (ADB_DEVICE_SERIAL, MAX_RECONNECT_ATTEMPTS, RECONNECT_BASE_DELAY)
 
@@ -35,9 +36,9 @@ class AdbController:
                 logger.error(f"Reconnect failed: {e}")
         return False
 
-    def screencap(self) -> bytes:
-        """Capture screen, return PNG bytes."""
-        return self.device.screencap()
+    def screencap(self) -> Image.Image:
+        """Capture screen, return PIL.Image (adbutils >= 2.8 uses screenshot())."""
+        return self.device.screenshot()
 
     def tap(self, x: int, y: int) -> None:
         """Tap at (x, y) coordinates."""

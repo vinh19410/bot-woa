@@ -8,20 +8,21 @@ from datetime import datetime
 from loguru import logger
 from adbutils import AdbError
 
-from bot.config import LOOP_DELAY_MIN, LOOP_DELAY_MAX, LOGS_DIR
+from bot.config import LOOP_DELAY_MIN, LOOP_DELAY_MAX, LOGS_DIR, SCREEN_WIDTH, SCREEN_HEIGHT
 from bot.core.adb_controller import AdbController
 from bot.core.screen_capture import ScreenCapture
 from bot.core.template_matcher import TemplateMatcher
 from bot.core.state_machine import StateMachine, BotState
-from bot.game.actions import ActionDispatcher
+from bot.game.actions import ActionDispatcher, ACTION_REGISTRY
 
 # ── Logging setup ──────────────────────────────────────────────
 LOGS_DIR.mkdir(exist_ok=True)
 log_file = LOGS_DIR / f"bot-{datetime.now().strftime('%Y-%m-%d')}.log"
 logger.remove()
-logger.add(sys.stderr, level="INFO", colorize=True,
-           format="<green>{time:HH:mm:ss}</green> | <level>{level: <8}</level> | {message}")
-logger.add(log_file, level="DEBUG", rotation="1 day", retention="7 days")
+# Plain text format, enqueue=True for thread-safe serial output
+logger.add(sys.stderr, level="INFO", colorize=False, enqueue=True,
+           format="{time:HH:mm:ss} | {level: <8} | {message}")
+logger.add(log_file, level="DEBUG", rotation="1 day", retention="7 days", enqueue=True)
 
 # ── Thread-safe control events ───────────────────────────────────
 _stop_event = threading.Event()   # set → stop the main loop
@@ -86,7 +87,12 @@ def main():
     adb = AdbController()
     matcher = TemplateMatcher()
     state = StateMachine()
-    dispatcher = ActionDispatcher(adb)
+    dispatcher = ActionDispatcher(adb, matcher)
+
+    # sequence_only templates không được dispatch trực tiếp → loại khỏi find_best
+    _sequence_only = frozenset(n for n, a in ACTION_REGISTRY.items() if a.sequence_only)
+    # priority_map: templates có priority > 0 được ưu tiên hơn dù score thấp hơn
+    _priority_map = {n: a.priority for n, a in ACTION_REGISTRY.items() if a.priority > 0}
 
     # Start keyboard listener thread
     kb_thread = threading.Thread(target=keyboard_listener, args=(matcher,), daemon=True)
@@ -109,21 +115,25 @@ def main():
         try:
             # Capture & detect
             raw = adb.screencap()
-            if not raw:
-                logger.warning("screencap returned empty bytes — skipping loop")
+            if raw is None:
+                logger.warning("screencap returned None — skipping loop")
                 time.sleep(1)
                 continue
             screen = ScreenCapture.to_array(raw)
-            match = matcher.find_best(screen)
+            match = matcher.find_best(screen, exclude=_sequence_only, priority_map=_priority_map)
 
             # Decide & act
             if match:
                 state.on_match_found()
-                if dispatcher.dispatch(match):
+                if dispatcher.dispatch(match, screen):
                     tap_count += 1
                 state.on_action_done()
             else:
-                state.on_no_match()
+                stuck = state.on_no_match()
+                if stuck:
+                    cx, cy = SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2
+                    logger.warning(f"Stuck detected — tapping center ({cx}, {cy}) to reset UI")
+                    adb.tap(cx, cy)
 
             # Log stats every 50 loops
             if loop_count % 50 == 0:
