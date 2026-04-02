@@ -2,6 +2,14 @@
 # termux/setup.sh — One-time Termux environment setup for bot-woa
 set -e
 
+# Guard: must run inside Termux on Android
+if [ -z "$TERMUX_VERSION" ]; then
+  echo "ERROR: This script must be run inside Termux on Android."
+  echo "       It uses 'pkg' (Termux package manager), not apt/brew."
+  echo "       For non-Termux environments, use: pip install opencv-python-headless"
+  exit 1
+fi
+
 echo "=== bot-woa Termux Setup ==="
 
 # Update package repos
