@@ -91,8 +91,8 @@ def main():
 
     # sequence_only templates không được dispatch trực tiếp → loại khỏi find_best
     _sequence_only = frozenset(n for n, a in ACTION_REGISTRY.items() if a.sequence_only)
-    # priority_map: templates có priority > 0 được ưu tiên hơn dù score thấp hơn
-    _priority_map = {n: a.priority for n, a in ACTION_REGISTRY.items() if a.priority > 0}
+    # priority_map: include cả negative priority (e.g. btn-need-action=-1 luôn thua panel buttons)
+    _priority_map = {n: a.priority for n, a in ACTION_REGISTRY.items() if a.priority != 0}
 
     # Start keyboard listener thread
     kb_thread = threading.Thread(target=keyboard_listener, args=(matcher,), daemon=True)

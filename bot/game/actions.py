@@ -54,14 +54,17 @@ class GameAction:
     # priority → ưu tiên dispatch khi nhiều template cùng vượt threshold;
     #            số lớn hơn = ưu tiên cao hơn (tiebreaker: confidence score)
     priority: int = 0
+    # post_delay → sleep N giây sau khi hoàn tất action (dùng khi cần chờ game phục hồi)
+    post_delay: float = 0.0
 
 
 # Registry: template_name → GameAction
 # Add new entries here as new game signals are identified
 ACTION_REGISTRY: dict[str, GameAction] = {
     "btn-need-action": GameAction(
-        description="Tap nút cần hành động",
+        description="Tap nút cần hành động — chỉ khi không có panel nào đang hiện",
         tap_at_match=True,
+        priority=-1,  # luôn thua mọi panel button (priority=0) khi cùng frame
     ),
     "btn-allow-landing": GameAction(
         description="Cho phép máy bay hạ cánh",
@@ -161,6 +164,13 @@ ACTION_REGISTRY: dict[str, GameAction] = {
         description="Gia hạn hợp đồng",
         tap_at_match=True,
     ),
+    "panel-khong-du": GameAction(
+        description="Đội xử lý không đủ → tap panel rồi tap center reset UI, chờ 30s",
+        tap_at_match=True,  # tap vào panel để dismiss, sau đó then_tap_center reset UI
+        then_tap_center=True,
+        post_delay=30.0,
+        priority=1,  # ưu tiên cao để xử lý trước các button thông thường
+    ),
 }
 
 
@@ -200,6 +210,7 @@ class ActionDispatcher:
                     screen = fresh
             result = self._execute_sequence(action.description, action.sequence, screen)
             self._tap_center_if(action.then_tap_center)
+            self._post_delay_if(action.post_delay)
             return result
 
         # redirect_to → tìm template khác trên màn hình hiện tại và tap vào đó
@@ -217,6 +228,7 @@ class ActionDispatcher:
             if fresh is not None:
                 self._tap_then(action.then_tap, fresh, action.then_tap_fallback)
             self._tap_center_if(action.then_tap_center)
+            self._post_delay_if(action.post_delay)
             return True
 
         if action.tap_at_match:
@@ -235,6 +247,7 @@ class ActionDispatcher:
         if fresh is not None:
             self._tap_then(action.then_tap, fresh, action.then_tap_fallback)
         self._tap_center_if(action.then_tap_center)
+        self._post_delay_if(action.post_delay)
         return True
 
     def _execute_sequence(self, description: str, steps: list[SequenceStep], screen: np.ndarray) -> bool:
@@ -289,6 +302,12 @@ class ActionDispatcher:
             logger.info(f"Reset UI tap: ({x}, {y})")
             self._adb.tap(x, y)
             time.sleep(TAP_DELAY)
+
+    def _post_delay_if(self, delay: float) -> None:
+        """Sleep thêm N giây sau action nếu delay > 0 (dùng khi game cần thời gian phục hồi)."""
+        if delay > 0:
+            logger.info(f"Post-action delay: {delay:.0f}s — waiting for game to recover...")
+            time.sleep(delay)
 
     def _fresh_screen(self) -> Optional[np.ndarray]:
         """Chụp màn hình mới nhất từ thiết bị. Trả None nếu thất bại."""
