@@ -1,9 +1,13 @@
 # bot/core/adb_controller.py — ADB device control: connect, screencap, tap
+import subprocess
 import time
 import adbutils
 from PIL import Image
 from loguru import logger
-from bot.config import (ADB_DEVICE_SERIAL, MAX_RECONNECT_ATTEMPTS, RECONNECT_BASE_DELAY)
+from bot.config import (
+    ADB_DEVICE_SERIAL, ADB_HOST, ADB_PORT,
+    MAX_RECONNECT_ATTEMPTS, RECONNECT_BASE_DELAY,
+)
 
 
 class AdbController:
@@ -11,8 +15,22 @@ class AdbController:
         self.device = None
         self._connect()
 
-    def _connect(self):
-        """Connect to first available device or by serial."""
+    def _connect_wifi(self):
+        """Connect to device via WiFi/localhost ADB (Termux mode)."""
+        target = f"{ADB_HOST}:{ADB_PORT}"
+        logger.info(f"WiFi ADB mode — connecting to {target}")
+        result = subprocess.run(
+            ["adb", "connect", target],
+            capture_output=True, text=True, timeout=10,
+        )
+        if "connected" not in result.stdout.lower() and "already" not in result.stdout.lower():
+            raise RuntimeError(f"adb connect failed: {result.stdout.strip()} {result.stderr.strip()}")
+        client = adbutils.AdbClient()
+        self.device = client.device(target)
+        logger.info(f"Connected (WiFi): {self.device.serial}")
+
+    def _connect_usb(self):
+        """Connect via USB serial (original behavior)."""
         client = adbutils.AdbClient()
         if ADB_DEVICE_SERIAL:
             self.device = client.device(ADB_DEVICE_SERIAL)
@@ -21,7 +39,14 @@ class AdbController:
             if not devices:
                 raise RuntimeError("No ADB devices found. Enable USB Debug.")
             self.device = devices[0]
-        logger.info(f"Connected: {self.device.serial}")
+        logger.info(f"Connected (USB): {self.device.serial}")
+
+    def _connect(self):
+        """Connect to device — WiFi mode if ADB_HOST set, else USB."""
+        if ADB_HOST:
+            self._connect_wifi()
+        else:
+            self._connect_usb()
 
     def reconnect(self) -> bool:
         """Exponential backoff reconnect. Returns True if successful."""

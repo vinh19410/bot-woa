@@ -1,4 +1,5 @@
 # bot/config.py — Centralized configuration for World of Airport bot
+import os
 from pathlib import Path
 
 # Paths
@@ -9,6 +10,9 @@ LOGS_DIR = ROOT_DIR / "logs"
 # ADB settings
 ADB_DEVICE_SERIAL = None  # None = auto-detect first device
 ADB_SCREENCAP_TIMEOUT = 10  # seconds
+# WiFi / Termux local ADB mode (set via env vars)
+ADB_HOST = os.getenv("ADB_HOST")          # e.g. "127.0.0.1"; None = USB mode
+ADB_PORT = int(os.getenv("ADB_PORT", "5555"))
 
 # Template matching
 MATCH_THRESHOLD = 0.85       # Confidence threshold (0.0–1.0)

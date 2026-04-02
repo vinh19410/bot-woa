@@ -20,10 +20,16 @@ Centralized settings: device serial, template directory, thresholds, timing para
 - `MAX_RECONNECT_ATTEMPTS = 5` — Exponential backoff on ADB loss
 
 #### `bot/core/adb_controller.py` — ADB Device Control
-Wraps adbutils client: connects to USB device, captures screenshots, executes tap commands.
+Wraps adbutils client: connects to device (USB or WiFi), captures screenshots, executes tap commands.
+
+**Connection Modes:**
+- **USB:** Direct adbutils connection (default)
+- **WiFi:** Set `ADB_HOST` env var (localhost/IP) + `ADB_PORT` (default 5555) to connect over network (e.g., Termux on Android)
 
 **Methods:**
-- `_connect()` — Auto-detect or connect by serial
+- `_connect()` — Auto-detect USB or connect via `ADB_HOST:ADB_PORT`
+- `_connect_usb()` — Direct USB ADB connection
+- `_connect_wifi()` — Network ADB connection
 - `reconnect()` — Exponential backoff (2^attempt seconds)
 - `screencap()` → PNG bytes
 - `tap(x, y)` — Execute input tap
@@ -106,6 +112,14 @@ Outputs:
 - Logs: `bot/logs/bot-YYYY-MM-DD.log` (debug level)
 - Console: INFO level with color
 
+### WiFi ADB Mode (Termux on Android)
+For running the bot directly on Android via Termux:
+1. See `termux/README.md` for one-time setup and environment configuration
+2. Set `ADB_HOST=localhost` and `ADB_PORT=5555` environment variables
+3. Run `termux/start-bot.sh` to launch the bot with proper wake-lock and ADB connectivity
+
+This enables running the bot without an external PC.
+
 ### Keyboard Controls
 - `p` — Pause/resume scanning
 - `r` — Reload templates (hot-reload PNG files)
@@ -121,7 +135,7 @@ bot/
 ├── config.py                      # Centralized config
 ├── main.py                        # Entry point, main loop
 ├── core/
-│   ├── adb_controller.py         # ADB device control
+│   ├── adb_controller.py         # ADB device control (USB + WiFi)
 │   ├── screen_capture.py         # PNG → OpenCV array
 │   ├── state_machine.py          # 5-state FSM
 │   └── template_matcher.py       # OpenCV template match
@@ -132,6 +146,12 @@ bot/
     ├── btn-tap-plane.png
     ├── btn-collect-reward.png
     └── ...
+
+termux/                           # Android/Termux on-device scripts
+├── README.md                     # Setup guide
+├── setup.sh                      # One-time environment init
+├── start-bot.sh                  # Run bot with wake-lock + ADB
+└── boot.sh                       # Termux:Boot auto-start
 ```
 
 ---
